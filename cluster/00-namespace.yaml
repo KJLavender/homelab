@@ -1,0 +1,5 @@
+# Holds the "ollama" Service that every service here calls, and the broken test apps of AIOps-v2.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: aiops-demo

@@ -214,9 +214,12 @@ data:
           hour12: false
   bookmarks.yaml: |
     - 專案:
-        - GitHub:
+        - homelab:
             - icon: github.png
-              href: https://github.com/KJLavender/AIOps
+              href: https://github.com/KJLavender/homelab
+        - AIOps-v2:
+            - icon: github.png
+              href: https://github.com/KJLavender/AIOps-v2
   custom.css: ""
   # Links point at the Tailscale names (they work on the phone). This PC can't
   # reach its own Tailscale address, so when the page is opened via
@@ -255,7 +258,7 @@ spec:
         app: homepage
       annotations:
         # Bump to roll the pod after editing the ConfigMap.
-        config-revision: "9"
+        config-revision: "10"
     spec:
       serviceAccountName: homepage
       automountServiceAccountToken: true

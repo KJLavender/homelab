@@ -7,7 +7,6 @@ import os
 
 PROM = {"type": "prometheus", "uid": "prometheus"}
 LOKI = {"type": "loki", "uid": "loki"}
-NS = "aiops-demo|travel"
 
 # Categorical slots 1-4 of the reference palette (dark-surface steps; Grafana
 # defaults to its dark theme). Status colors stay reserved for state tiles.
@@ -81,63 +80,6 @@ def dashboard(uid, title, panels, tags, refresh="30s", time_from="now-24h"):
             "schemaVersion": 39, "refresh": refresh, "time": {"from": time_from, "to": "now"},
             "panels": panels, "templating": {"list": []}, "annotations": {"list": []}}
 
-
-# --- AIOps Agent -----------------------------------------------------------
-stages = ["detected", "remediated", "validated", "rolled_back"]
-aiops = dashboard("aiops-agent", "AIOps Agent", [
-    row(1, "Now", 0),
-    stat(2, "Pods not ready", f'sum(kube_pod_status_ready{{condition="false",namespace=~"{NS}"}}) or vector(0)',
-         grid(0, 1, 5, 4), steps=[{"color": GOOD, "value": None}, {"color": CRITICAL, "value": 1}],
-         desc="Pods in the watched namespaces whose Ready condition is false"),
-    stat(3, "Auto-fixes validated (24h)", 'sum(increase(aiops_events_total{stage="validated"}[24h])) or vector(0)',
-         grid(5, 1, 5, 4), desc="Remediations that passed Running & Ready & stable"),
-    stat(4, "Rollbacks (24h)", 'sum(increase(aiops_events_total{stage="rolled_back"}[24h])) or vector(0)',
-         grid(10, 1, 5, 4), steps=[{"color": "text", "value": None}, {"color": WARNING, "value": 1}],
-         desc="Fixes that failed validation and were undone"),
-    stat(5, "Learned fixes (KB)", "aiops_kb_entries", grid(15, 1, 4, 4),
-         desc="Verified fixes the agent has learned"),
-    stat(6, "Last scan", "time() - aiops_last_scan_timestamp_seconds", grid(19, 1, 5, 4), unit="s",
-         steps=[{"color": GOOD, "value": None}, {"color": CRITICAL, "value": 120}],
-         desc="Seconds since the agent last scanned the cluster (poll interval 20s)"),
-    row(7, "Activity", 5),
-    timeseries(8, "Agent pipeline events (per 10 min)",
-               [{"refId": s[0].upper() + str(i), "datasource": PROM, "legendFormat": s,
-                 "expr": f'sum(increase(aiops_events_total{{stage="{s}"}}[10m])) or vector(0)'}
-                for i, s in enumerate(stages)],
-               grid(0, 6, 14, 8), draw="bars", interval="10m",
-               overrides=[fixed_color(s, SERIES[i]) for i, s in enumerate(stages)],
-               desc="detected -> remediated -> validated; rolled_back = fix undone after failing validation"),
-    {
-        "id": 9, "type": "bargauge", "title": "Container restarts (last 1h)", "datasource": PROM,
-        "gridPos": grid(14, 6, 10, 8),
-        "targets": [{"refId": "A", "datasource": PROM, "instant": True, "legendFormat": "{{namespace}}/{{pod}}",
-                     "expr": f'topk(8, sum by (namespace, pod) (increase(kube_pod_container_status_restarts_total{{namespace=~"{NS}"}}[1h])) > 0)'}],
-        "fieldConfig": {"defaults": {"unit": "none", "decimals": 0, "min": 0,
-                                     "color": {"mode": "fixed", "fixedColor": SERIES[0]}}, "overrides": []},
-        "options": {"orientation": "horizontal", "displayMode": "basic", "showUnfilled": True,
-                    "valueMode": "text", "namePlacement": "left", "sizing": "manual",
-                    "minVizHeight": 24, "maxVizHeight": 32, "text": {"titleSize": 13, "valueSize": 16},
-                    "reduceOptions": {"calcs": ["lastNotNull"], "values": False}},
-    },
-    row(10, "Logs (Loki)", 14),
-    logs(11, "Agent log", '{namespace="aiops-demo", container="agent"}', grid(0, 15, 14, 12)),
-    logs(12, "Kubernetes warning events", f'{{job="kubernetes-events", namespace=~"{NS}"}} |= "type=Warning"',
-         grid(14, 15, 10, 12)),
-    # Evaluate / Protect / Monitor / Simulate (after future-agi's feedback loop).
-    row(13, "LLM decision quality", 27),
-    stat(14, "Judge approved (7d)", 'sum(increase(aiops_events_total{stage="judge_passed"}[7d])) or vector(0)',
-         grid(0, 28, 4, 4), desc="LLM-proposed fixes the second LLM (judge) approved"),
-    stat(15, "Judge rejected (7d)", 'sum(increase(aiops_events_total{stage="judge_rejected"}[7d])) or vector(0)',
-         grid(4, 28, 4, 4), steps=[{"color": "text", "value": None}, {"color": WARNING, "value": 1}],
-         desc="Proposals not grounded in the cluster evidence, or not fitting the root cause"),
-    stat(16, "Poisoned results blocked (7d)", 'sum(increase(aiops_events_total{stage="guard_blocked"}[7d])) or vector(0)',
-         grid(8, 28, 4, 4), steps=[{"color": "text", "value": None}, {"color": WARNING, "value": 1}],
-         desc="Search results dropped by the prompt-injection guard before reaching the LLM"),
-    logs(17, "Nightly simulation (aiops-eval)", '{namespace="aiops-demo", container="eval"} |= "sim_summary"',
-         grid(12, 28, 12, 4)),
-    logs(18, "LLM decision records", '{namespace="aiops-demo", container="agent"} |= "decision "',
-         grid(0, 32, 24, 10)),
-], ["aiops", "kubernetes"])
 
 # --- Flight Deals ----------------------------------------------------------
 flights = dashboard("flight-deals", "Flight Deals", [
@@ -236,8 +178,7 @@ logs_dash["templating"]["list"] = [
 ]
 
 out = os.path.dirname(os.path.abspath(__file__))
-for name, folder, dash in (("aiops-agent", "AIOps", aiops), ("flight-deals", "Travel", flights),
-                           ("logs", "Logs", logs_dash)):
+for name, folder, dash in (("flight-deals", "Travel", flights), ("logs", "Logs", logs_dash)):
     with open(os.path.join(out, name + ".yaml"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write(configmap("dashboard-" + name, folder, dash))
 print("written")
